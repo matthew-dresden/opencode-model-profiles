@@ -358,20 +358,27 @@ test("MODEL_PROFILES_LOG: V1 hooks append timestamped lines", async () => {
 })
 
 // ---------------------------------------------------------------------------
-// Prepare installer (scripts/security/install-hooks.sh): conditional gitleaks
+// Prepare installer (scripts/security/install-hooks.sh): layered context guard
 // ---------------------------------------------------------------------------
 
-// Contract for the package.json "prepare" hook: the gitleaks probe is the
-// branch point.
-//   CI=true (GitHub Actions sets it natively) -> clean deterministic skip;
-//     runners never need gitleaks for `npm ci`/`npm pack` to succeed. The
-//     security workflow provisions its own pinned gitleaks and stays the
-//     enforcement plane.
-//   CI unset (developer checkout) -> behavior unchanged: hooks installed,
-//     gitleaks still hard-required.
-// The sandbox gives each row an isolated HOME and a working directory that is
-// NOT a git repo, so a stray `git config core.hooksPath` would fail loudly:
-// exit 0 in that directory is itself proof the CI branch skipped the install.
+// Contract for the package.json "prepare" hook: the context guards branch
+// before any probe.
+//   No .git directory (npm pack/publish and the packed/install contexts) ->
+//     clean deterministic skip: the .git guard (mirrors the canary guard,
+//     opencode-plugin-canary PR #3). gitleaks is a consumer-side scanner the
+//     packed copy does not need; exit 0 in a non-repo directory with CI unset
+//     and no gitleaks on PATH is itself proof the guard skipped before any
+//     probe could run.
+//   .git present + CI=true (GitHub Actions sets it natively) -> clean
+//     deterministic skip: the CI guard. Runners never need gitleaks for
+//     `npm ci`/`npm pack` to succeed. The security workflow provisions its
+//     own pinned gitleaks and stays the enforcement plane.
+//   .git present + CI unset (developer checkout) -> behavior unchanged: hooks
+//     installed, gitleaks still hard-required.
+// The sandbox gives each row an isolated HOME. The packed row runs in a
+// directory that is NOT a git repo (a stray `git config core.hooksPath`
+// would fail loudly there); the checkout rows run in a git-init'd directory
+// so the CI/dev branches see the real checkout shape.
 
 const installHooksScript = join(fileURLToPath(new URL("..", import.meta.url)), "scripts", "security", "install-hooks.sh")
 
@@ -405,9 +412,27 @@ function runInstaller({ extraEnv = {}, withGitleaks = false, cwd }) {
   }
 }
 
-test("prepare installer skips cleanly under CI=true without gitleaks", () => {
+// A checkout-shaped sandbox: the CI and developer branches only run when the
+// tree carries .git, so those rows must see the real checkout shape.
+function gitInit(cwd) {
+  execFileSync("git", ["init", "--quiet", cwd], { cwd })
+}
+
+test("prepare installer skips cleanly in the packed/install context (no .git)", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "install-hooks-packed-"))
+  try {
+    const result = runInstaller({ cwd })
+    assert.equal(result.status, 0, `expected packed-context skip, got status ${result.status}; stderr: ${result.stderr}`)
+    assert.match(result.stdout, /no \.git directory/)
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
+test("prepare installer skips cleanly under CI=true in a checkout", () => {
   const cwd = mkdtempSync(join(tmpdir(), "install-hooks-ci-"))
   try {
+    gitInit(cwd)
     const result = runInstaller({ extraEnv: { CI: "true" }, cwd })
     assert.equal(result.status, 0, `expected clean skip, got status ${result.status}; stderr: ${result.stderr}`)
     assert.match(result.stdout, /skipping git hooks install/)
@@ -419,6 +444,7 @@ test("prepare installer skips cleanly under CI=true without gitleaks", () => {
 test("prepare installer still fails loudly without gitleaks when CI is unset", () => {
   const cwd = mkdtempSync(join(tmpdir(), "install-hooks-dev-"))
   try {
+    gitInit(cwd)
     const result = runInstaller({ cwd })
     assert.notEqual(result.status, 0, "developer checkouts must hard-require gitleaks")
     assert.match(result.stderr, /gitleaks is not on PATH/)
@@ -432,7 +458,7 @@ test(
   { skip: gitleaksDir === null ? "gitleaks not installed on this machine" : false },
   () => {
     const cwd = mkdtempSync(join(tmpdir(), "install-hooks-parity-"))
-    execFileSync("git", ["init", "--quiet", cwd], { cwd })
+    gitInit(cwd)
     try {
       const result = runInstaller({ withGitleaks: true, cwd })
       assert.equal(result.status, 0, `expected hooks install to succeed, got status ${result.status}; stderr: ${result.stderr}`)
