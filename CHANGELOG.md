@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.1] - 2026-11-29
+
+### Maintenance
+
+- bump actions/create-github-app-token from 2 to 3 (#6)
+
 ## [1.1.0] - 2026-11-28
 
 ### Added
