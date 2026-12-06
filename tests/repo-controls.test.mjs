@@ -6,7 +6,7 @@
 // the file is missing or drifts from the control it documents.
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -53,20 +53,10 @@ const judges = ["code", "test", "doc", "security", "changes-manifest"]
 const actionlintVersion = "1.7.12"
 const actionlintSha256 = "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
 
-/** Status checks the workflows in this repository report on a pull request. */
-const reportedChecks = [
-  "pr-title",
-  "lint",
-  "build",
-  "test",
-  "license-check",
-  "tarball-check",
-  "version-immutability",
-  "gitleaks full-history scan",
-  "actionlint",
-  "enable-automerge",
-  "dependabot-auto-merge",
-]
+/** Repo-relative path of this test file, which package.json and the CI test steps must run. */
+const thisTestPath = "tests/repo-controls.test.mjs"
+
+const workflowDir = join(repoRoot, ".github/workflows")
 
 /** Parses CODEOWNERS into ordered { pattern, owners } rules, skipping blanks and comments. */
 function parseCodeowners() {
@@ -103,9 +93,9 @@ function repoRelative(pattern) {
   return pattern.replace(/^\//, "").replace(/\/$/, "")
 }
 
-/** Returns the workflow's lines with full-line comments removed. */
-function workflowLines() {
-  return readFileSync(actionlintPath, "utf8")
+/** Returns a workflow file's lines with full-line comments removed. */
+function workflowLines(path = actionlintPath) {
+  return readFileSync(path, "utf8")
     .split("\n")
     .filter((line) => !line.trim().startsWith("#"))
 }
@@ -116,6 +106,56 @@ function topLevelBlock(lines, key) {
   if (start === -1) return []
   const end = lines.findIndex((line, index) => index > start && /^\S/.test(line))
   return lines.slice(start + 1, end === -1 ? undefined : end).filter((line) => line.trim() !== "")
+}
+
+/** Returns the workflow files in the workflows directory, as sorted repo-relative paths. */
+function workflowFiles() {
+  return readdirSync(workflowDir)
+    .filter((name) => name.endsWith(".yml"))
+    .sort()
+    .map((name) => `.github/workflows/${name}`)
+}
+
+/** Returns the check name each job reports: its `name:` when set, else its id. */
+function checkNames(relativePath) {
+  const jobs = topLevelBlock(workflowLines(join(repoRoot, relativePath)), "jobs")
+  const names = []
+  let id = null
+  let name = null
+  const flush = () => {
+    if (id !== null) names.push(name ?? id)
+  }
+  for (const line of jobs) {
+    const idMatch = /^ {2}([\w-]+):\s*$/.exec(line)
+    if (idMatch) {
+      flush()
+      id = idMatch[1]
+      name = null
+      continue
+    }
+    const nameMatch = /^ {4}name:\s*(.+?)\s*$/.exec(line)
+    if (nameMatch) name = nameMatch[1].replace(/^["']|["']$/g, "")
+  }
+  flush()
+  return names
+}
+
+/** True when the workflow runs on pull_request, so its jobs report checks on a pull request. */
+function runsOnPullRequest(relativePath) {
+  return topLevelBlock(workflowLines(join(repoRoot, relativePath)), "on").some((line) =>
+    /^ {2}pull_request:/.test(line),
+  )
+}
+
+/** Parses the README's per-workflow check list into { file -> [check names] }. */
+function readmeChecks() {
+  const documented = {}
+  for (const line of readmeSection().split("\n")) {
+    const match = /^\s+- `(\.github\/workflows\/[^`]+)`: (.+)$/.exec(line)
+    if (!match) continue
+    documented[match[1]] = [...match[2].matchAll(/`([^`]+)`/g)].map((entry) => entry[1])
+  }
+  return documented
 }
 
 /** Splits the single job's steps into one text block per `- ` step entry. */
@@ -307,11 +347,34 @@ test("README states the verdict gate is process policy: green CI alone never mer
   assert.match(text, /declared by the repository owner, not by this repository/i)
 })
 
-test("README names every status check the workflows report", () => {
+test("README lists the checks of every workflow that runs on a pull request, derived from the workflow files", () => {
+  const expected = Object.fromEntries(
+    workflowFiles()
+      .filter(runsOnPullRequest)
+      .map((file) => [file, checkNames(file)]),
+  )
+  assert.ok(Object.keys(expected).length >= 5, "found fewer pull_request workflows than expected")
+  assert.ok(checkNames(".github/workflows/actionlint.yml").includes("actionlint"))
+  assert.deepEqual(readmeChecks(), expected)
+})
+
+test("README lists no check for a workflow that does not run on a pull request", () => {
+  const pushOnly = workflowFiles().filter((file) => !runsOnPullRequest(file))
+  assert.ok(pushOnly.length > 0, "expected at least one push-only workflow")
   const text = readmeSection()
-  for (const check of reportedChecks) {
-    assert.ok(text.includes(`\`${check}\``), `README does not name the check ${check}`)
+  for (const file of pushOnly) {
+    assert.equal(text.includes(`\`${file}\``), false, `README documents push-only workflow ${file}`)
   }
+})
+
+test("README says the check list covers only this repository's workflows and some checks are skipped by design", () => {
+  const text = readmeSection().replace(/\s+/g, " ")
+  assert.match(text, /only checks defined in this repository's workflows/i)
+  assert.match(text, /skipped by design/i)
+  assert.match(text, /draft/i)
+  assert.match(text, /Dependabot/)
+  assert.match(text, /release-bot/i)
+  assert.doesNotMatch(text, /\balways (run|report)/i)
 })
 
 test("README says which checks are required, and whether verdict approval is enforced, is configured in branch protection settings", () => {
@@ -356,6 +419,13 @@ test("actionlint has one job, with id actionlint and neither name nor if", () =>
   assert.equal(jobs.some((line) => /^ {4}name:/.test(line)), false)
   assert.equal(jobs.some((line) => /^ {4}if:/.test(line)), false)
   assert.ok(jobs.includes("    runs-on: ubuntu-latest"))
+})
+
+test("the actionlint job has no job-level permissions key, so the top-level contents: read is the only grant", () => {
+  const jobs = topLevelBlock(workflowLines(), "jobs")
+  assert.ok(jobs.includes("  actionlint:"), "job actionlint not found")
+  assert.equal(jobs.some((line) => /^ {4}permissions:/.test(line)), false)
+  assert.equal(jobs.some((line) => /^\s+(id-token|packages|actions|contents|pull-requests|issues): (write|read)/.test(line)), false)
 })
 
 test("actionlint never runs on a self-hosted runner", () => {
@@ -415,3 +485,24 @@ test("the final step runs actionlint with bash", () => {
   assert.match(last, /^ {8}shell: bash$/m)
   assert.match(last, /^ {8}run: \.\/actionlint -color$/m)
 })
+
+// ---------------------------------------------------------------------------
+// Wiring: the files that make CI run this test file
+// ---------------------------------------------------------------------------
+
+test("package.json test script runs this test file with node --test", () => {
+  const { scripts } = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"))
+  assert.match(scripts.test, /^node --test( \S+)* tests\/repo-controls\.test\.mjs( \S+)*$/)
+  assert.equal(existsSync(join(repoRoot, thisTestPath)), true)
+})
+
+for (const workflow of ["ci.yml", "main-validation.yml"]) {
+  test(`${workflow} has a test step that runs this test file with node --test`, () => {
+    const runLines = workflowLines(join(workflowDir, workflow)).filter((line) => /^\s+run: node --test /.test(line))
+    assert.ok(runLines.length > 0, `${workflow} has no node --test run step`)
+    assert.ok(
+      runLines.some((line) => new RegExp(`\\b${thisTestPath.replaceAll(".", "\\.")}\\b`).test(line)),
+      `${workflow} does not run ${thisTestPath}`,
+    )
+  })
+}

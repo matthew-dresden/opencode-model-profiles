@@ -90,7 +90,14 @@ workflow.
 
 - **CODEOWNERS** (`.github/CODEOWNERS`): `@matthew-dresden` owns every path (`*`) and has explicit rules for these guarded paths: `.github/`, `.gitleaks.toml`, `githooks/`, `ci/`, `scripts/`, `scripts/security/`, and `package.json`. This repository has no lockfile. CODEOWNERS routes review requests to the owner (GitHub does not request a review from a pull request's own author). It blocks a merge only when "Require review from Code Owners" is enabled in branch protection, a setting configured outside this repository's files. A test (`tests/repo-controls.test.mjs`) fails if an explicit rule names a path that no longer exists.
 - **Pull request template** (`.github/PULL_REQUEST_TEMPLATE.md`): the verdict gate. A PR stays draft until the code, test, doc, security, and changes-manifest judge verdicts all cover the current head. Any new commit voids prior verdicts. A merge needs a registered verdict-marker approval from an authorized actor plus green required checks, never green CI alone. The marker registry is declared by the repository owner, not by this repository.
-- **Status checks reported on a pull request**: `pr-title`, `lint`, `build`, `test`, `license-check`, `tarball-check`, and `version-immutability` (from `.github/workflows/ci.yml`), `gitleaks full-history scan` (from `.github/workflows/security.yml`), `actionlint` (from `.github/workflows/actionlint.yml`, which lints every workflow file on every pull request), and `enable-automerge` and `dependabot-auto-merge` (from `.github/workflows/automerge.yml` and `.github/workflows/dependabot-auto-merge.yml`). Which checks are required, and whether a verdict approval is technically enforced, is configured in the repository's branch protection settings, not by this repository's files.
+- **Status checks reported on a pull request**: this list covers only checks defined in this repository's workflows, one line per workflow that runs on `pull_request`. Some of them are skipped by design (for example on draft PRs, and for Dependabot or release-bot authors), so they do not all run on every pull request.
+  - `.github/workflows/ci.yml`: `pr-title`, `lint`, `build`, `test`, `license-check`, `tarball-check`, `version-immutability`
+  - `.github/workflows/security.yml`: `gitleaks full-history scan`
+  - `.github/workflows/actionlint.yml`: `actionlint` (lints every workflow file, on every pull request)
+  - `.github/workflows/automerge.yml`: `enable-automerge`
+  - `.github/workflows/dependabot-auto-merge.yml`: `dependabot-auto-merge`
+
+  Which checks are required, and whether a verdict approval is technically enforced, is configured in the repository's branch protection settings, not by this repository's files.
 
 ## License
 
