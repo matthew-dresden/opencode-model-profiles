@@ -58,7 +58,7 @@ jobs:
 
       - name: Plugin tests (node --test)
         shell: bash
-        run: node --test tests/model-profiles.test.mjs
+        run: node --test tests/model-profiles.test.mjs tests/repo-controls.test.mjs
 
       - name: License and NOTICE compliance
         shell: bash

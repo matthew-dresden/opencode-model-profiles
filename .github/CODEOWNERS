@@ -1,0 +1,22 @@
+# Every rule names the same owner. The last matching pattern wins, so the
+# default comes first and the explicit rules below it take precedence.
+# CODEOWNERS routes review requests to the owner (GitHub does not request a
+# review from a pull request's own author). It blocks a merge only when
+# "Require review from Code Owners" is enabled in branch protection, a setting
+# configured outside this repository's files.
+* @matthew-dresden
+
+# CI/CD workflows, this file, the pull request template, and dependabot config.
+/.github/ @matthew-dresden
+
+# Security baseline, scanner configuration, and the git hooks.
+/.gitleaks.toml @matthew-dresden
+/githooks/ @matthew-dresden
+
+# Release and validation scripts, then the security kit inside them.
+/ci/ @matthew-dresden
+/scripts/ @matthew-dresden
+/scripts/security/ @matthew-dresden
+
+# Dependency manifest. This repository has no lockfile.
+/package.json @matthew-dresden
