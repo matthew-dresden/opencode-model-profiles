@@ -33,6 +33,20 @@ const guardedPaths = [
 
 const fillInLabels = ["Head sha:", "CI run (exact head):", "Panel started:", "Judge session ids:"]
 
+/** The exact CODEOWNERS caveat wording, shared by the CODEOWNERS comments and the README. */
+const routingSentence =
+  "CODEOWNERS routes review requests to the owner (GitHub does not request a review from a pull request's own author)."
+const blockSentence =
+  'It blocks a merge only when "Require review from Code Owners" is enabled in branch protection, a setting configured outside this repository\'s files.'
+const requiredChecksSentence =
+  "Which checks are required, and whether a verdict approval is technically enforced, is configured in the repository's branch protection settings, not by this repository's files."
+
+/** Exhaustive ("only") claims about what branch protection enforces are never accurate for this repository. */
+const enforcesOnlyClaim = /enforces only|only enforces|enforced only|only the required (status )?checks/i
+
+/** The exact digest verification line: nothing chained after it, no fallback. */
+const verifyLine = 'echo "${ACTIONLINT_SHA256}  actionlint.tgz" | sha256sum -c -'
+
 const judges = ["code", "test", "doc", "security", "changes-manifest"]
 
 /** Version and digest of the pinned actionlint release the workflow installs. */
@@ -152,9 +166,24 @@ for (const guarded of guardedPaths) {
   })
 }
 
+test("CODEOWNERS comments carry the routing and Code Owners caveat wording, without a stale or overclaiming phrase", () => {
+  const comments = readFileSync(codeownersPath, "utf8")
+    .split("\n")
+    .filter((line) => line.startsWith("#"))
+    .map((line) => line.replace(/^#\s?/, ""))
+    .join(" ")
+    .replace(/\s+/g, " ")
+  assert.ok(comments.includes(routingSentence), "missing routing sentence")
+  assert.ok(comments.includes(blockSentence), "missing Code Owners caveat sentence")
+  assert.doesNotMatch(comments, /this (change|file) does not (make|change)/i)
+  assert.doesNotMatch(comments, /only by (a )?reviewed pull request/i)
+  assert.doesNotMatch(comments, enforcesOnlyClaim)
+})
+
 test("every explicit CODEOWNERS rule names a path that exists in the repository", () => {
-  const missing = parseCodeowners()
-    .filter((rule) => rule.pattern !== "*")
+  const explicit = parseCodeowners().filter((rule) => rule.pattern !== "*")
+  assert.ok(explicit.length >= guardedPaths.length, "fewer explicit rules than guarded paths")
+  const missing = explicit
     .filter((rule) => !existsSync(join(repoRoot, repoRelative(rule.pattern))))
     .map((rule) => rule.pattern)
   assert.deepEqual(missing, [])
@@ -187,7 +216,6 @@ for (const judge of judges) {
 
 test("the stays-draft item says all five verdicts must cover the current head", () => {
   const draftItem = bullet(section(readTemplate(), "Verdict gate"), /stays draft/i)
-  assert.match(draftItem, /\bdraft\b/i)
   assert.match(draftItem, /all five/i)
   assert.match(draftItem, /current head/i)
 })
@@ -195,16 +223,28 @@ test("the stays-draft item says all five verdicts must cover the current head", 
 test("the Verdict gate states that any new commit voids prior verdicts", () => {
   const item = bullet(section(readTemplate(), "Verdict gate"), /new commit voids/i)
   assert.notEqual(item, "", "no new-commit item inside the Verdict gate section")
-  assert.match(item, /prior verdicts/i)
+  assert.match(item, /voids all prior verdicts/i)
+  assert.match(item, /current head|new head/i)
 })
 
 test("the Verdict gate states a merge needs a registered verdict-marker approval plus green required checks, never green CI alone", () => {
-  const item = bullet(section(readTemplate(), "Verdict gate"), /verdict-marker approval/i)
+  const item = bullet(section(readTemplate(), "Verdict gate"), /merge needs/i)
   assert.notEqual(item, "", "no merge item inside the Verdict gate section")
-  assert.match(item, /authorized actor/i)
-  assert.match(item, /required checks/i)
+  assert.match(item, /verdict-marker approval from an authorized actor/i)
+  assert.match(item, /plus green required checks/i)
   assert.match(item, /never green CI alone/i)
-  assert.ok(item.includes("the repository's declared verdict-marker registry"))
+})
+
+test("the Verdict gate says the marker registry is declared by the repository owner outside this repository, without a circular parenthetical", () => {
+  const item = bullet(section(readTemplate(), "Verdict gate"), /merge needs/i)
+  assert.match(item, /registry of markers and authorized actors is declared by the repository owner outside this repository/i)
+  assert.doesNotMatch(item, /\(the repository's declared/i)
+})
+
+test("pull request template makes no exhaustive claim about what branch protection enforces", () => {
+  const template = readTemplate()
+  assert.notEqual(template, "")
+  assert.doesNotMatch(template, enforcesOnlyClaim)
 })
 
 for (const label of fillInLabels) {
@@ -238,15 +278,23 @@ for (const guarded of guardedPaths) {
   })
 }
 
-test("README says CODEOWNERS blocks a merge only when branch protection requires code-owner review", () => {
+test("README says CODEOWNERS routes review requests and blocks a merge only when branch protection requires code-owner review", () => {
   const text = readmeSection()
-  assert.ok(text.includes("Require review from Code Owners"))
-  assert.match(text, /branch protection/i)
+  assert.ok(text.includes(routingSentence), "missing routing sentence")
+  assert.ok(text.includes(blockSentence), "missing Code Owners caveat sentence")
 })
 
-test("README does not claim the guarded paths can only change by reviewed pull request", () => {
-  assert.notEqual(readmeSection(), "")
-  assert.doesNotMatch(readmeSection(), /only change by (a )?reviewed pull request/i)
+test("README does not use stale or overclaiming CODEOWNERS wording", () => {
+  const text = readmeSection()
+  assert.notEqual(text, "")
+  assert.doesNotMatch(text, /this change does not make/i)
+  assert.doesNotMatch(text, /(only changes?|changes? only) by (a )?reviewed pull request/i)
+})
+
+test("README makes no exhaustive claim about what branch protection enforces", () => {
+  const text = readmeSection()
+  assert.notEqual(text, "")
+  assert.doesNotMatch(text, enforcesOnlyClaim)
 })
 
 test("README names the full path of this test file", () => {
@@ -255,8 +303,7 @@ test("README names the full path of this test file", () => {
 
 test("README states the verdict gate is process policy: green CI alone never merges", () => {
   const text = readmeSection()
-  assert.match(text, /verdict-marker approval/i)
-  assert.match(text, /never green CI alone/i)
+  assert.match(text, /verdict-marker approval from an authorized actor plus green required checks, never green CI alone/i)
   assert.match(text, /declared by the repository owner, not by this repository/i)
 })
 
@@ -267,8 +314,8 @@ test("README names every status check the workflows report", () => {
   }
 })
 
-test("README says which checks are required is configured in the repository's branch protection settings", () => {
-  assert.match(readmeSection(), /configured in the repository's branch protection \(settings\)/)
+test("README says which checks are required, and whether verdict approval is enforced, is configured in branch protection settings", () => {
+  assert.ok(readmeSection().includes(requiredChecksSentence), "missing required-checks sentence")
 })
 
 // ---------------------------------------------------------------------------
@@ -329,29 +376,37 @@ test("actionlint checks out without persisting credentials", () => {
   assert.match(checkout, /persist-credentials: false/)
 })
 
-test("the install step downloads the pinned release and verifies its sha256 before extracting", () => {
+test("the install step downloads the pinned release over a templated URL with version and digest in env", () => {
   const install = steps().find((step) => step.includes("releases/download"))
   assert.ok(install, "no install step")
   assert.match(install, /^ {6}- name: .+/)
   assert.match(install, /^ {8}shell: bash$/m)
-  assert.match(install, /set -euo pipefail/)
-  assert.match(install, new RegExp(`ACTIONLINT_VERSION: "?${actionlintVersion.replaceAll(".", "\\.")}"?`))
-  assert.match(install, new RegExp(`ACTIONLINT_SHA256: "?${actionlintSha256}"?`))
+  assert.match(install, /^ {10}set -euo pipefail$/m)
+  assert.match(install, new RegExp(`^ {10}ACTIONLINT_VERSION: "${actionlintVersion.replaceAll(".", "\\.")}"$`, "m"))
+  assert.match(install, new RegExp(`^ {10}ACTIONLINT_SHA256: "${actionlintSha256}"$`, "m"))
   assert.ok(
     install.includes(
-      `https://github.com/rhysd/actionlint/releases/download/v${actionlintVersion}/actionlint_${actionlintVersion}_linux_amd64.tar.gz`,
-    ) ||
-      install.includes(
-        "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz",
-      ),
+      "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz",
+    ),
     "install step does not download the pinned linux_amd64 release",
   )
-  const verify = install.indexOf('echo "${ACTIONLINT_SHA256}  actionlint.tgz" | sha256sum -c -')
-  const extract = install.indexOf("tar xzf")
-  assert.notEqual(verify, -1, "install step does not verify the digest with sha256sum -c")
-  assert.notEqual(extract, -1, "install step does not extract the archive")
-  assert.ok(verify < extract, "the digest must be verified before the archive is extracted")
   assert.doesNotMatch(install, /checksums\.txt/)
+})
+
+test("the install step verifies the digest with the exact sha256sum line, standing alone and before tar", () => {
+  const install = steps().find((step) => step.includes("releases/download"))
+  assert.ok(install, "no install step")
+  const lines = install.split("\n").map((line) => line.trim())
+  const verify = lines.indexOf(verifyLine)
+  assert.notEqual(verify, -1, `install step has no line exactly equal to: ${verifyLine}`)
+  assert.equal(lines.filter((line) => line.includes("sha256sum")).length, 1)
+  assert.equal(install.includes("|| true"), false)
+  const download = lines.findIndex((line) => line.startsWith("curl "))
+  const extract = lines.findIndex((line) => /^tar\b/.test(line))
+  assert.notEqual(download, -1, "install step has no curl download")
+  assert.notEqual(extract, -1, "install step does not extract the archive")
+  assert.ok(download < verify, "the digest is verified before the download")
+  assert.ok(verify < extract, "the digest must be verified before the archive is extracted")
 })
 
 test("the final step runs actionlint with bash", () => {

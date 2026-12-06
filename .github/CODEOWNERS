@@ -1,14 +1,15 @@
 # Every rule names the same owner. The last matching pattern wins, so the
 # default comes first and the explicit rules below it take precedence.
+# CODEOWNERS routes review requests to the owner (GitHub does not request a
+# review from a pull request's own author). It blocks a merge only when
+# "Require review from Code Owners" is enabled in branch protection, a setting
+# configured outside this repository's files.
 * @matthew-dresden
 
 # CI/CD workflows, this file, the pull request template, and dependabot config.
 /.github/ @matthew-dresden
 
-# Security baseline, scanner configuration, and the git hooks. The owner is
-# requested for review on changes to these paths. CODEOWNERS blocks a merge only
-# when branch protection enables "Require review from Code Owners", a repository
-# setting this file does not change.
+# Security baseline, scanner configuration, and the git hooks.
 /.gitleaks.toml @matthew-dresden
 /githooks/ @matthew-dresden
 
