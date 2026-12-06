@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.0] - 2026-12-06
+
+### Maintenance
+
+- report actionlint on every PR and add CODEOWNERS and a verdict-gate PR template (#9)
+
 ## [1.1.1] - 2026-11-29
 
 ### Maintenance
