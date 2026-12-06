@@ -74,7 +74,7 @@ determines which hook kinds fire for those requests.
 ## Development
 
 ```sh
-node --test tests/model-profiles.test.mjs
+node --test tests/model-profiles.test.mjs tests/repo-controls.test.mjs
 node scripts/check-license.mjs
 node scripts/check-tarball.mjs
 ```
@@ -82,6 +82,15 @@ node scripts/check-tarball.mjs
 The test suite covers the registry API, the V2 half against a mocked plugin
 context (capturing hook/transform registries, fake context events, fake
 model editor), and the V1 half against the original fixture config.
+`tests/repo-controls.test.mjs` covers CODEOWNERS, the pull request template,
+this README's Repository controls section, and the shape of the actionlint
+workflow.
+
+## Repository controls
+
+- **CODEOWNERS** (`.github/CODEOWNERS`): `@matthew-dresden` owns every path (`*`) and has explicit rules for these guarded paths: `.github/`, `.gitleaks.toml`, `githooks/`, `ci/`, `scripts/`, `scripts/security/`, and `package.json`. This repository has no lockfile. CODEOWNERS routes changes to these paths to the owner and requests the owner's review. It blocks a merge only when branch protection enables "Require review from Code Owners", a repository setting that this change does not make. A test (`tests/repo-controls.test.mjs`) fails if an explicit rule names a path that no longer exists.
+- **Pull request template** (`.github/PULL_REQUEST_TEMPLATE.md`): the verdict gate. A PR stays draft until the code, test, doc, security, and changes-manifest judge verdicts all cover the current head. Any new commit voids prior verdicts. A merge needs a registered verdict-marker approval from an authorized actor plus green required checks, never green CI alone. The marker registry is declared by the repository owner, not by this repository. Branch protection enforces only the required status checks.
+- **Status checks reported on a pull request**: `pr-title`, `lint`, `build`, `test`, `license-check`, `tarball-check`, and `version-immutability` (from `.github/workflows/ci.yml`), `gitleaks full-history scan` (from `.github/workflows/security.yml`), `actionlint` (from `.github/workflows/actionlint.yml`, which lints every workflow file on every pull request), and `enable-automerge` and `dependabot-auto-merge` (from `.github/workflows/automerge.yml` and `.github/workflows/dependabot-auto-merge.yml`). Which of these are required is configured in the repository's branch protection (settings), not by the workflow files.
 
 ## License
 

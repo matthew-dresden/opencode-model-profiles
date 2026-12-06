@@ -65,7 +65,7 @@ jobs:
 
       - name: Plugin tests (node --test)
         shell: bash
-        run: node --test tests/model-profiles.test.mjs
+        run: node --test tests/model-profiles.test.mjs tests/repo-controls.test.mjs
 
   license-check:
     runs-on: ubuntu-latest
