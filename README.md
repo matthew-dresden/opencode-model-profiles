@@ -96,6 +96,7 @@ workflow.
   - `.github/workflows/actionlint.yml`: `actionlint` (lints every workflow file, on every pull request)
   - `.github/workflows/automerge.yml`: `enable-automerge`
   - `.github/workflows/dependabot-auto-merge.yml`: `dependabot-auto-merge`
+  - `.github/workflows/verdict-gate.yml`: `verdict-gate` (the release kit's dual-gate merge check, fail-closed until the owner declares the verdict writer and the judge panel posts a verdict attesting the current head)
 
   Which checks are required, and whether a verdict approval is technically enforced, is configured in the repository's branch protection settings, not by this repository's files.
 
