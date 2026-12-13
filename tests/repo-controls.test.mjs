@@ -506,3 +506,22 @@ for (const workflow of ["ci.yml", "main-validation.yml"]) {
     )
   })
 }
+
+test("the verdict gate's required-checks input mirrors the checks the pull-request workflows emit", () => {
+  const text = readFileSync(join(repoRoot, ".github/workflows/verdict-gate.yml"), "utf8")
+  const match = /^ *required-checks: "([^"]+)"/m.exec(text)
+  assert.ok(match, "verdict-gate.yml carries a quoted required-checks input")
+  const gate = match[1].split(",").map((name) => name.trim()).filter((name) => name !== "")
+  const emitted = new Set(workflowFiles().filter(runsOnPullRequest).flatMap((file) => checkNames(file)))
+  // The gate cannot attest itself (its own run is in flight while it runs);
+  // version-immutability is skipped by design for release-bot PRs; the
+  // automerge enablement checks are not branch-protection required.
+  const exclusions = new Set(["version-immutability", "enable-automerge", "dependabot-auto-merge", "verdict-gate"])
+  const expected = [...emitted].filter((name) => !exclusions.has(name)).sort()
+  assert.deepEqual([...gate].sort(), expected)
+})
+
+test("comment re-runs stay guarded to pull-request comments in the verdict gate", () => {
+  const text = readFileSync(join(repoRoot, ".github/workflows/verdict-gate.yml"), "utf8")
+  assert.ok(text.includes("github.event.issue.pull_request != null"), "the issue_comment guard must stay in the job's if")
+})
