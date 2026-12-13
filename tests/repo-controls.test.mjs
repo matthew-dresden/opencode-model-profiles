@@ -143,7 +143,7 @@ function checkNames(relativePath) {
 /** True when the workflow runs on pull_request, so its jobs report checks on a pull request. */
 function runsOnPullRequest(relativePath) {
   return topLevelBlock(workflowLines(join(repoRoot, relativePath)), "on").some((line) =>
-    /^ {2}pull_request:/.test(line),
+    /^ {2}pull_request(?:_target)?:/.test(line),
   )
 }
 
