@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.5.0] - 2026-12-14
+
+### Maintenance
+
+- the automerge arms only on a verdict marker attesting the current head (AzDO #3115) (#17)
+
 ## [1.4.0] - 2026-12-13
 
 ### Maintenance
