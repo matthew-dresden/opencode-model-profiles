@@ -17,7 +17,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       should_skip: ${{ steps.check.outputs.should_skip }}
-      release_version: ${{ steps.check.outputs.release_version }}
     steps:
       - uses: actions/checkout@v7
 
@@ -64,7 +63,7 @@ jobs:
 
       - name: Plugin tests (node --test)
         shell: bash
-        run: node --test tests/model-profiles.test.mjs tests/repo-controls.test.mjs tests/security-hooks.test.mjs
+        run: node --test tests/model-profiles.test.mjs tests/repo-controls.test.mjs tests/security-hooks.test.mjs tests/release-caller.test.mjs
 
       - name: License and NOTICE compliance
         shell: bash
