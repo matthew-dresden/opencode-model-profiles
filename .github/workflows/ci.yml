@@ -77,7 +77,7 @@ jobs:
 
       - name: Plugin tests (node --test)
         shell: bash
-        run: node --test tests/model-profiles.test.mjs tests/repo-controls.test.mjs tests/security-hooks.test.mjs tests/automerge-gate.test.mjs
+        run: node --test tests/model-profiles.test.mjs tests/repo-controls.test.mjs tests/security-hooks.test.mjs tests/automerge-gate.test.mjs tests/release-caller.test.mjs
 
   license-check:
     runs-on: ubuntu-latest
