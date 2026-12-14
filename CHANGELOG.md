@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0] - 2026-12-14
+
+### Maintenance
+
+- the kit caller grants its nested jobs' contents:read request (AzDO #2961) (#21)
+- v1.5.0 (#18)
+
 ## [1.5.0] - 2026-12-14
 
 ### Maintenance
