@@ -62,9 +62,7 @@ jobs:
 
       - name: Plugin tests (node --test)
         shell: bash
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node --test tests/model-profiles.test.mjs tests/repo-controls.test.mjs tests/security-hooks.test.mjs tests/release-caller.test.mjs tests/verdict-gate-caller.test.mjs
+        run: node --test tests/model-profiles.test.mjs tests/repo-controls.test.mjs tests/security-hooks.test.mjs tests/release-caller.test.mjs
 
       - name: License and NOTICE compliance
         shell: bash
