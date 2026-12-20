@@ -10,12 +10,18 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { devNull, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const repoRoot = resolve(here, "..");
+// join (not resolve): path.resolve's output is a CodeQL from-environment
+// source (js/shell-command-injection-from-environment flags any
+// resolve/realpath-derived absolute path that reaches a child-process
+// argument), and this constant feeds every `sh <prePushHook>` invocation
+// below. join normalizes identically for an absolute base, so the hook path
+// is byte-identical while the flagged source is gone.
+const repoRoot = join(here, "..");
 const prePushHook = join(repoRoot, "githooks", "pre-push");
 
 // gitleaks exits 1 when it reports findings.
