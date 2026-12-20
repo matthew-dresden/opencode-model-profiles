@@ -2,6 +2,10 @@
 
 ## [1.6.0] - 2026-12-20
 
+### Fixed
+
+- drop the path.resolve source behind the pre-push hook tests (CodeQL js/shell-command-injection-from-environment) (#28)
+
 ### Maintenance
 
 - port the never-skip gate redesign (pull_request-only, kit pin 9971afac) (#27)
