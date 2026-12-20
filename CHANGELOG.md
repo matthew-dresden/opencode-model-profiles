@@ -1,9 +1,10 @@
 # Changelog
 
-## [1.6.0] - 2026-12-16
+## [1.6.0] - 2026-12-20
 
 ### Maintenance
 
+- port the never-skip gate redesign (pull_request-only, kit pin 9971afac) (#27)
 - run the binding test in both workflow test steps (#24)
 - bind the kit pin - advance to fc6b650 and add the gate-pin binding test (zai #33 adjudication follow-up) (#23)
 - the kit caller grants its nested jobs' contents:read request (AzDO #2961) (#21)
