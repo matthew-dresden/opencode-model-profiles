@@ -4,7 +4,7 @@
 //
 // Every assertion reads the real file from the working tree and can fail if
 // the file is missing or drifts from the control it documents.
-import { test } from "node:test"
+import { describe, test } from "node:test"
 import assert from "node:assert/strict"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
@@ -515,10 +515,44 @@ test("the verdict gate's required-checks input mirrors the checks the pull-reque
   const emitted = new Set(workflowFiles().filter(runsOnPullRequest).flatMap((file) => checkNames(file)))
   // The gate cannot attest itself (its own run is in flight while it runs);
   // version-immutability is skipped by design for release-bot PRs; the
-  // automerge enablement checks are not branch-protection required.
+  // automerge enablement checks are not branch-protection required. The
+  // Analyze (...) contexts are platform-emitted (CodeQL default setup) and
+  // declared in the constant below; CodeQL is excluded because of its
+  // neutral conclusion.
   const exclusions = new Set(["version-immutability", "enable-automerge", "dependabot-auto-merge", "verdict-gate"])
-  const expected = [...emitted].filter((name) => !exclusions.has(name)).sort()
+  // CodeQL default setup emits these check runs from the platform's
+  // configuration, not from a workflow file; main's branch protection
+  // requires them, so the gate's verdict must attest them too. The CodeQL
+  // summary check stays out: it concludes neutral on some release-bot pull
+  // requests and on every Dependabot pull request, and the gate action
+  // refuses every conclusion but success.
+  const codeqlRequiredChecks = ["Analyze (actions)", "Analyze (javascript-typescript)", "Analyze (python)"]
+  const expected = [...emitted].filter((name) => !exclusions.has(name)).concat(codeqlRequiredChecks).sort()
   assert.deepEqual([...gate].sort(), expected)
+  // The three by-construction exclusions must stay out of the input:
+  // the gate cannot attest its own run, and it refuses skipped and
+  // neutral conclusions that branch protection counts as passing.
+  for (const name of ["verdict-gate", "version-immutability", "CodeQL"]) {
+    assert.ok(!gate.includes(name), `the gate must not list ${name}`)
+  }
+})
+
+describe("every workflow action is pinned to a commit SHA (AzDO #3114)", () => {
+  test("every uses: under .github/workflows is <action>@<40-hex sha> followed by a trailing comment naming its tag or marker", () => {
+    const offenders = []
+    let examined = 0
+    for (const file of workflowFiles()) {
+      readFileSync(join(repoRoot, file), "utf8").split("\n").forEach((line, index) => {
+        if (!/^\s*(?:- )?uses:/.test(line)) return
+        examined += 1
+        if (!/^\s*(?:- )?uses:\s*[\w./-]+@[0-9a-f]{40}\s+#\s+\S/.test(line)) {
+          offenders.push(`${file}:${index + 1}: ${line.trim()}`)
+        }
+      })
+    }
+    assert.ok(examined > 0, "no uses: lines found under .github/workflows")
+    assert.deepEqual(offenders, [])
+  })
 })
 
 test("the verdict gate never skips: sole pull_request trigger with the labeled type, no issue_comment re-run, no job-level if", () => {

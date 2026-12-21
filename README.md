@@ -99,6 +99,7 @@ workflow.
   - `.github/workflows/automerge.yml`: `enable-automerge`
   - `.github/workflows/dependabot-auto-merge.yml`: `dependabot-auto-merge`
   - `.github/workflows/verdict-gate.yml`: `verdict-gate` (the release kit's dual-gate merge check, fail-closed until the owner declares the verdict writer and the judge panel posts a verdict attesting the current head)
+    The gate's `required-checks` input lists every context main's branch protection requires except the three it cannot attest by construction - `verdict-gate` (its own run is in flight), `version-immutability` (skipped by design on release-bot PRs) and `CodeQL` (which concluded `neutral` on 19 of the 48 release pull requests checked across the fleet on 2026-12-21, and on every Dependabot pull request; the gate action refuses every conclusion but success while branch protection counts `neutral` as passing) - including the CodeQL default-setup `Analyze (...)` contexts, which no workflow file emits.
 
   Which checks are required, and whether a verdict approval is technically enforced, is configured in the repository's branch protection settings, not by this repository's files.
 
