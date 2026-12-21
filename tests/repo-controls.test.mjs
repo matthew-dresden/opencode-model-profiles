@@ -1,10 +1,11 @@
 // Tests for the repository controls: CODEOWNERS, the pull request template's
-// verdict gate, the README's Repository controls section, and the shape of the
-// actionlint workflow.
+// verdict gate, the README's Repository controls section, the shape of the
+// actionlint workflow, the verdict gate's required-checks input mirror, and
+// the every-workflow uses: pin check.
 //
 // Every assertion reads the real file from the working tree and can fail if
 // the file is missing or drifts from the control it documents.
-import { test } from "node:test"
+import { describe, test } from "node:test"
 import assert from "node:assert/strict"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
@@ -108,12 +109,20 @@ function topLevelBlock(lines, key) {
   return lines.slice(start + 1, end === -1 ? undefined : end).filter((line) => line.trim() !== "")
 }
 
-/** Returns the workflow files in the workflows directory, as sorted repo-relative paths. */
+/** Returns the workflow files (.yml or .yaml) in the workflows directory, as sorted repo-relative paths. */
 function workflowFiles() {
   return readdirSync(workflowDir)
-    .filter((name) => name.endsWith(".yml"))
+    .filter((name) => name.endsWith(".yml") || name.endsWith(".yaml"))
     .sort()
     .map((name) => `.github/workflows/${name}`)
+}
+
+/** Parses the verdict gate's quoted required-checks input into its context list; fails fast when the quoted input is missing. */
+function gateRequiredChecks() {
+  const text = readFileSync(join(repoRoot, ".github/workflows/verdict-gate.yml"), "utf8")
+  const match = /^ *required-checks: "([^"]+)"/m.exec(text)
+  assert.ok(match, "verdict-gate.yml carries a quoted required-checks input")
+  return match[1].split(",").map((name) => name.trim()).filter((name) => name !== "")
 }
 
 /** Returns the check name each job reports: its `name:` when set, else its id. */
@@ -507,18 +516,54 @@ for (const workflow of ["ci.yml", "main-validation.yml"]) {
   })
 }
 
-test("the verdict gate's required-checks input mirrors the checks the pull-request workflows emit", () => {
-  const text = readFileSync(join(repoRoot, ".github/workflows/verdict-gate.yml"), "utf8")
-  const match = /^ *required-checks: "([^"]+)"/m.exec(text)
-  assert.ok(match, "verdict-gate.yml carries a quoted required-checks input")
-  const gate = match[1].split(",").map((name) => name.trim()).filter((name) => name !== "")
+test("the verdict gate's required-checks input mirrors the checks the pull-request workflows emit minus the documented exclusions plus the CodeQL default-setup Analyze (...) contexts", () => {
+  const gate = gateRequiredChecks()
   const emitted = new Set(workflowFiles().filter(runsOnPullRequest).flatMap((file) => checkNames(file)))
   // The gate cannot attest itself (its own run is in flight while it runs);
   // version-immutability is skipped by design for release-bot PRs; the
-  // automerge enablement checks are not branch-protection required.
+  // automerge enablement checks are not branch-protection required. The
+  // Analyze (...) contexts are platform-emitted (CodeQL default setup) and
+  // declared in the constant below.
   const exclusions = new Set(["version-immutability", "enable-automerge", "dependabot-auto-merge", "verdict-gate"])
-  const expected = [...emitted].filter((name) => !exclusions.has(name)).sort()
+  // CodeQL default setup emits these check runs from the platform's
+  // configuration, not from a workflow file; main's branch protection
+  // requires them, so the gate's verdict must attest them too. The CodeQL
+  // summary check stays out: it concludes neutral on some release-bot pull
+  // requests, and the gate action refuses every conclusion but success.
+  const codeqlRequiredChecks = ["Analyze (actions)", "Analyze (javascript-typescript)", "Analyze (python)"]
+  const expected = [...emitted].filter((name) => !exclusions.has(name)).concat(codeqlRequiredChecks).sort()
   assert.deepEqual([...gate].sort(), expected)
+})
+
+test("the gate does not list the contexts it cannot attest by construction (itself, version-immutability, CodeQL)", () => {
+  const gate = gateRequiredChecks()
+  for (const name of ["verdict-gate", "version-immutability", "CodeQL"]) {
+    assert.ok(!gate.includes(name), `the gate must not list ${name}`)
+  }
+})
+
+describe("every workflow action is pinned to a commit SHA (AzDO #3114)", () => {
+  const PINNED_USES = /^\s*(?:- )?uses:\s*[\w./-]+@[0-9a-f]{40}\s+#\s+\S/
+  const USES_KEY = /(?:^|[{,\s])["']?uses["']?\s*:/
+  const TAG_REF = /[\w.-]+\/[\w./-]+@(?:v\d[\w.-]*|main|master)\b/
+
+  test("every uses: in every .yml and .yaml workflow is a block-style <action>@<40-hex sha> followed by a trailing comment, and no tag-form action reference remains", () => {
+    const offenders = []
+    let examined = 0
+    for (const file of workflowFiles()) {
+      readFileSync(join(repoRoot, file), "utf8").split("\n").forEach((line, index) => {
+        if (line.trimStart().startsWith("#")) return
+        const code = line.replace(/\s+#.*$/, "")
+        if (USES_KEY.test(code)) {
+          examined += 1
+          if (!PINNED_USES.test(line)) offenders.push(`${file}:${index + 1}: ${line.trim()}`)
+        }
+        if (TAG_REF.test(code)) offenders.push(`${file}:${index + 1}: tag-form action reference: ${line.trim()}`)
+      })
+    }
+    assert.ok(examined > 0, "no uses: lines found under .github/workflows")
+    assert.deepEqual(offenders, [])
+  })
 })
 
 test("the verdict gate never skips: sole pull_request trigger with the labeled type, no issue_comment re-run, no job-level if", () => {
