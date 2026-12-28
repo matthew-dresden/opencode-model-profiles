@@ -10,10 +10,14 @@ name: Release Dispatch Listener
 # kit-ref input (the caller shape test pins the equality, the same
 # discipline as the release.yml caller).
 #
-# Inert until the pin bump: the pinned kit release workflow currently
-# self-skips every arm on non-push events, so merging this listener changes
-# nothing until the kit's dispatch arm (AzDO #3249) merges and the pin below
-# bumps with the kit-ref input riding along.
+# Live path: the pin below is kit main
+# aa569ce1a3b38981f86125c9cb88161c78a09253 (the squash of kit PR #22, whose
+# dispatch-release arm answers repository_dispatch under the release-custody
+# environment), so a release-merge dispatch wakes the kit's dispatch arm for
+# real. What still gates a completed release is that environment's
+# provisioning - its protection rules and its SSM-brokered App-credential
+# values, an owner act outside this repository's files; until it lands the
+# kit's mint fails closed and the dispatch release is loud, not silent.
 #
 # Custody (the #269 pattern): the App credentials on this path live only in
 # the release-custody environment. GitHub's reusable-workflow contract puts

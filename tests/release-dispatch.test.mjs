@@ -89,8 +89,20 @@ describe("the automerge plane's release emission (the dispatch emitter)", () => 
     assert.match(armingJob, /github\.event\.action != 'closed'/, "the arming job must refuse closed pull requests")
   })
 
-  it("emits exactly the listener's event type with the declared payload keys", () => {
-    assert.match(automerge, /-f event_type=release-merge/)
+  it("emits exactly the listener's event type with the declared payload keys - extracted whole, so a substring-preserving rename fails here", () => {
+    // The event type is extracted as the whole token and compared for
+    // equality against the pinned name and against the listener's whole
+    // subscribed list: a rename that merely preserves the old name as a
+    // substring (release-merge -> release-merger) changes the extracted
+    // value and fails this equality, instead of silently desynchronizing
+    // the emitter from the listener.
+    const emittedType = /-f event_type=([-A-Za-z0-9_]+)/.exec(automerge)?.[1]
+    const subscribedTypes = /^    types: \[([^\]]+)\]$/m
+      .exec(listener)?.[1]
+      .split(",")
+      .map((entry) => entry.trim())
+    assert.equal(emittedType, "release-merge")
+    assert.deepEqual(subscribedTypes, [emittedType])
     assert.match(automerge, /-f "client_payload\[commit-title\]=\$\{PR_TITLE\}"/)
     assert.match(automerge, /-f "client_payload\[merged-sha\]=\$\{MERGE_SHA\}"/)
     assert.match(automerge, /-f "client_payload\[pr-number\]=\$\{PR_NUMBER\}"/)

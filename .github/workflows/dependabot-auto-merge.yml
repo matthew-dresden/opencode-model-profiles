@@ -71,8 +71,8 @@ jobs:
     # system performs these merges with no user at all (merged_by resolves
     # empty on every observed fleet merge), while dependabot[bot], the
     # GITHUB_TOKEN actor (github-actions[bot]) and the declared release bot
-    # (vars.RELEASE_BOT_LOGIN, an unset variable resolving empty and
-    # matching only the no-merger clause) cover the automation paths. A
+    # (vars.RELEASE_BOT_LOGIN, set on this repository) cover the automation
+    # paths. A
     # human's manual merge never emits. The closed run executes the merged
     # tree's copy of this workflow - the same residual the pull_request
     # trigger already carries - and .github/ changes route through
@@ -81,6 +81,11 @@ jobs:
     # refuses a payload without commit-title and the kit's dispatch arm can
     # never tag.
     runs-on: ubuntu-latest
+    # Exactly the dispatch POST's requirement: the job-level block replaces
+    # the inherited set, so the inherited pull-requests: write never reaches
+    # this job.
+    permissions:
+      contents: write
     if: >-
       github.event.pull_request.merged == true &&
       github.event.pull_request.user.login == 'dependabot[bot]' &&
