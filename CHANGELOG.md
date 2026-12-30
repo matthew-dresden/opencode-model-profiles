@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.6.0] - 2026-12-28
+## [1.6.0] - 2026-12-30
 
 ### Added
 
@@ -12,6 +12,7 @@
 
 ### Maintenance
 
+- correct the custody prose to the srs model of record - the repo-level pair feeds the dispatch mint (#33)
 - pin every action to a commit SHA and align the verdict gate's required checks (AzDO #3114) (#30)
 - port the never-skip gate redesign (pull_request-only, kit pin 9971afac) (#27)
 - run the binding test in both workflow test steps (#24)
